@@ -49,22 +49,6 @@
       ]
     },
     {
-      "id": "donghualife",
-      "name": "DonghuaLife",
-      "description": "Donghuas subtitulados al espanol desde DonghuaLife (solo capitulos gratuitos, sin VIP).",
-      "version": "1.0.5",
-      "author": "Doyrd",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "filename": "providers/donghualife.js",
-      "enabled": true,
-      "contentLanguage": [
-        "es"
-      ]
-    },
-    {
       "id": "animejl",
       "name": "AnimeJL",
       "description": "Anime en Latino desde AnimeJL (anime-jl.net). Aviso: el sitio original usa Cloudflare, puede fallar si el bloqueo esta activo.",
