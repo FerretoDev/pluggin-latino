@@ -13,11 +13,29 @@ series, anime y donghuas de distintos sitios.
 
 ## Instalar en Nuvio
 
-Settings → Plugins → agregar esta URL:
+En **Ajustes → Plugins**, agrega la URL de este fork de
+[Addon Latam](https://github.com/Droydr13/pluggin-latino).
 
 ```
-https://raw.githubusercontent.com/Droydr13/pluggin-latino/main
+https://raw.githubusercontent.com/FerretoDev/pluggin-latino/main
 ```
+
+Si ya tienes este fork instalado, actualiza el repositorio en Nuvio.
+
+## Audio de anime
+
+AnimeAV1, AnimeJL, Henaojara, JKAnime, KatAnime, LatAnime, MonosChinos y TioAnime
+buscan también fichas de doblaje. Cada proveedor muestra primero los enlaces
+identificados como **Audio latino** y conserva los subtitulados. La disponibilidad
+depende del episodio y de las etiquetas del sitio.
+
+Nuvio puede agrupar los resultados por proveedor. Para que la reproducción
+automática elija únicamente enlaces marcados como latinos, usa **Coincidencia
+regex** con el patrón `Audio:?\s+Latino\b`. Si prefieres elegir el audio de
+cada episodio, deja la selección manual.
+
+Las pruebas se ejecutan con `node --test` en Node.js 20 o posterior. Usan
+respuestas simuladas de los sitios y de TMDB.
 
 ## Avisos conocidos
 

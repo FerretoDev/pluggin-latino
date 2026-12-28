@@ -1676,7 +1676,11 @@ function tarjeta(info) {
     provider: info.fuente
   };
   if (info.tamano) s.size = `Tamaño: ${info.tamano}`;
-  if (info.audio) s.language = `Audio: ${info.audio}`;
+  if (info.audio) {
+    s.language = `Audio: ${info.audio}`;
+    // Nuvio móvil vuelve a ordenar por nombre dentro de cada proveedor.
+    s.name = `${info.audio === 'Latino' ? 'Audio latino' : info.audio} · ${s.name}`;
+  }
   if (TELE) {
     s.size = [s.quality, s.size].filter(Boolean).join(' • ');
     s.quality = s.name;
@@ -1700,25 +1704,31 @@ async function directo(item) {
   return salida;
 }
 
-async function armar(lista, titulo, fuente, ligero) {
-  const vistos = new Set();
-  const resolverItem = (item) => (item.directo ? directo(item) : ligero ? resolverLigero(item.url, item.referer) : resolver(item.url, item.referer));
+async function resolverFicha(sitio, ficha) {
+  const pagina = await sitio.episodio(ficha.url, ficha.numero);
+  if (!pagina) return [];
+  const lista = await sitio.enlaces(pagina);
+  const resolverItem = (item) => item.directo ? directo(item) : resolver(item.url, item.referer || pagina);
   const resultados = await Promise.all(lista.map((item) => conLimite(resolverItem(item).then((salida) => salida.map((s) => Object.assign({}, s, {
-    audio: s.audio || item.audio || '',
+    audio: s.audio || item.audio || ficha.audio,
     calidad: s.calidad || item.calidad || '',
     tamano: s.tamano || item.tamano || '',
     servidorSitio: item.servidor || ''
   }))), Math.max(1000, CIERRE - 6000 - transcurrido()), [])));
+  return [].concat(...resultados).filter((s) => s.url);
+}
+
+function armar(resultados, titulo, fuente) {
+  // Una misma URL puede venir primero sin etiqueta o como subtitulada.
+  resultados.sort((a, b) => pesoAudio(b.audio) - pesoAudio(a.audio) || pesoCalidad(b.calidad) - pesoCalidad(a.calidad));
+  const vistos = new Set();
   const tarjetas = [];
-  for (const s of [].concat(...resultados)) {
-    if (!s.url || vistos.has(s.url)) continue;
+  for (const s of resultados) {
+    if (vistos.has(s.url)) continue;
     vistos.add(s.url);
-    tarjetas.push({
-      orden: pesoAudio(s.audio) * 10000 + pesoCalidad(s.calidad),
-      t: tarjeta({ titulo, calidad: s.calidad, audio: s.audio, tamano: s.tamano, fuente, servidor: s.servidor || s.servidorSitio, url: s.url, headers: s.headers })
-    });
+    tarjetas.push(tarjeta({ titulo, calidad: s.calidad, audio: s.audio, tamano: s.tamano, fuente, servidor: s.servidor || s.servidorSitio, url: s.url, headers: s.headers }));
   }
-  return tarjetas.sort((a, b) => b.orden - a.orden).map((x) => x.t);
+  return tarjetas;
 }
 
 async function enCadena(tareas, procesar) {
@@ -1778,11 +1788,21 @@ function titulosAnime(datos) {
   }).slice(0, 4);
 }
 
-function doblajeDe(nombre) {
-  const s = normalizar(nombre);
-  if (/\blatino\b/.test(s)) return 'Latino';
-  if (/\bcastellano\b/.test(s)) return 'Castellano';
+function doblajeDe(nombre, url) {
+  const slug = String(url || '').split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop();
+  for (const s of [normalizar(nombre), normalizar(slug)]) {
+    if (/\b(?:sub|subs|subtitulado|subtitulos|vose|japones)\b/.test(s)) return 'Subtitulado';
+    if (/\b(?:latino|latinoamericano|latam|lat|es 419|es mx)\b/.test(s)) return 'Latino';
+    if (/\bcastellano\b/.test(s)) return 'Castellano';
+  }
   return 'Subtitulado';
+}
+
+function tituloSinAudio(nombre) {
+  return normalizar(nombre)
+    .replace(/\b(?:audio|doblaje|doblado|sub|subs|subtitulado|subtitulos|vose|japones)\b(?: (?:en|al)\b)?/g, ' ')
+    .replace(/\b(?:latino|latinoamericano|latam|lat|es 419|es mx|castellano|espanol)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim();
 }
 
 function temporadaDe(nombre) {
@@ -1793,9 +1813,8 @@ function temporadaDe(nombre) {
   return r ? ROMANOS[r[1]] : 1;
 }
 
-function nombreBase(nombre) {
-  return normalizar(nombre)
-    .replace(/\b(?:audio\s+)?(?:latino|castellano|doblaje|sub\s+espanol|espanol)\b/g, ' ')
+function nombreBase(sinDoblaje) {
+  return sinDoblaje
     .replace(/(?:season|temporada|part|parte|cour)\s*\d+/g, ' ')
     .replace(/\b\d+(?:st|nd|rd|th)\s+season/g, ' ')
     .replace(/\s\d{1,2}$/, ' ')
@@ -1814,16 +1833,30 @@ function episodioAbsoluto(datos, temporada, episodio) {
 async function elegirAnime(buscar, datos, tipo, temporada, episodio) {
   const absoluto = tipo === 'tv' ? episodioAbsoluto(datos, temporada, episodio) : 1;
   const mejores = {};
-  for (const consulta of titulosAnime(datos)) {
-    const resultados = await buscar(consulta).catch(() => []);
+  const titulos = titulosAnime(datos);
+  const principal = titulos.find((t) => normalizar(t) === normalizar(datos.ingles)) || titulos[0];
+  const consultas = titulos.map((titulo) => ({ titulo, texto: titulo }));
+  if (principal && doblajeDe(principal) !== 'Latino') {
+    consultas.push({ titulo: principal, texto: `${principal} Latino` });
+  }
+  let limiteExtra = 0;
+  for (const { titulo: consulta, texto } of consultas) {
+    // El término de búsqueda no prueba el idioma de una ficha.
+    if (texto !== consulta && (!mejores.Subtitulado || mejores.Latino)) break;
+    if (limiteExtra && Date.now() >= limiteExtra) break;
+    const tarea = buscar(texto).catch(() => []);
+    const resultados = limiteExtra ? await conLimite(tarea, limiteExtra - Date.now(), []) : await tarea;
     for (const r of resultados) {
       if (!r || !r.url || !r.nombre) continue;
-      const audio = r.audio || doblajeDe(r.nombre);
-      const sinDoblaje = normalizar(r.nombre).replace(/\b(?:audio\s+)?(?:latino|castellano|doblaje|sub\s+espanol|espanol)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      const audio = r.audio || doblajeDe(r.nombre, r.url);
+      const sinDoblaje = tituloSinAudio(r.nombre);
+      if (!sinDoblaje) continue;
+      const base = nombreBase(sinDoblaje);
       const exacto = [consulta, datos.titulo, datos.ingles].some((t) => normalizar(t) === sinDoblaje);
-      const puntos = exacto ? 1 : Math.max(parecido(nombreBase(r.nombre), consulta), parecido(nombreBase(r.nombre), datos.titulo), parecido(nombreBase(r.nombre), datos.ingles));
+      if (!exacto && tipo === 'tv' && /\b(?:pelicula|movie|film|ova)\b/.test(sinDoblaje)) continue;
+      const puntos = exacto ? 1 : Math.max(parecido(base, consulta), parecido(base, datos.titulo), parecido(base, datos.ingles));
       if (puntos < 0.8) continue;
-      const suya = exacto ? 1 : temporadaDe(r.nombre);
+      const suya = exacto ? 1 : temporadaDe(sinDoblaje);
       let numero = 0;
       let extra = 0;
       if (tipo === 'movie') {
@@ -1840,8 +1873,9 @@ async function elegirAnime(buscar, datos, tipo, temporada, episodio) {
       const grupo = mejores[audio] || (mejores[audio] = []);
       if (!grupo.some((x) => x.url === r.url)) grupo.push({ url: r.url, audio, numero, total });
     }
-    const sub = mejores.Subtitulado;
-    if (sub && sub.some((x) => x.total >= 1.2)) break;
+    if (['Latino', 'Subtitulado'].every((a) => mejores[a] && mejores[a].some((x) => x.total >= 1.2))) break;
+    // Reservar tiempo para resolver los enlaces que ya encontramos.
+    if (!limiteExtra && Object.keys(mejores).length) limiteExtra = Date.now() + Math.min(4000, restante() - 10000);
   }
   return Object.values(mejores).map((grupo) => grupo.sort((a, b) => b.total - a.total).slice(0, 3));
 }
@@ -1854,13 +1888,15 @@ async function flujoAnime(sitio, tmdbId, mediaType, season, episode) {
   const episodio = tipo === 'tv' ? Number(episode) || 1 : 1;
   const elegidos = await elegirAnime(sitio.buscar, datos, tipo, temporada, episodio);
   const listas = await Promise.all(elegidos.map(async (grupo) => {
-    for (const c of grupo) {
-      const pagina = await sitio.episodio(c.url, c.numero).catch(() => null);
-      if (!pagina) continue;
-      const enlaces = await sitio.enlaces(pagina).catch(() => []);
-      if (enlaces.length) return enlaces.map((e) => Object.assign({ referer: pagina }, e, { audio: e.audio || c.audio }));
+    const opciones = [];
+    for (const ficha of grupo) {
+      if (restante() <= 0) break;
+      const resueltos = await conLimite(resolverFicha(sitio, ficha), CIERRE - 2000 - transcurrido(), []);
+      opciones.push(...resueltos);
+      // El servidor puede indicar solo subtítulos incluso en una ficha latina.
+      if (resueltos.length && (ficha.audio !== 'Latino' || resueltos.some((s) => s.audio === 'Latino'))) break;
     }
-    return [];
+    return opciones;
   }));
   return armar([].concat(...listas), encabezado(datos, tipo, temporada, episodio), sitio.fuente);
 }
