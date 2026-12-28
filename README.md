@@ -22,20 +22,33 @@ https://raw.githubusercontent.com/FerretoDev/pluggin-latino/main
 
 Si ya tienes este fork instalado, actualiza el repositorio en Nuvio.
 
-## Audio de anime
+## Cómo leer el idioma
 
-AnimeAV1, AnimeJL, Henaojara, JKAnime, KatAnime, LatAnime, MonosChinos y TioAnime
-buscan también fichas de doblaje. Cada proveedor muestra primero los enlaces
-identificados como **Audio latino** y conserva los subtitulados. La disponibilidad
-depende del episodio y de las etiquetas del sitio.
+Los 45 proveedores distinguen las pistas de audio de los subtítulos. La etiqueta
+depende de los metadatos de la lista HLS. El complemento no escucha el vídeo.
 
-Nuvio puede agrupar los resultados por proveedor. Para que la reproducción
-automática elija únicamente enlaces marcados como latinos, usa **Coincidencia
-regex** con el patrón `Audio:?\s+Latino\b`. Si prefieres elegir el audio de
-cada episodio, deja la selección manual.
+| Etiqueta | Qué significa |
+| --- | --- |
+| **Audio: Latino** | La lista identifica el español latino como audio principal o único. |
+| **Audio: Japonés · Latino disponible** | El japonés es la pista principal. Puedes elegir la pista latina en el reproductor. |
+| **Audio: Sin confirmar** | Falta información o hay contradicciones. El enlace sigue disponible, incluso si es un MP4 con doblaje. |
+| **Audio: Subtitulado** | El sitio anuncia subtítulos. El idioma de los subtítulos no acredita un doblaje. |
 
-Las pruebas se ejecutan con `node --test` en Node.js 20 o posterior. Usan
-respuestas simuladas de los sitios y de TMDB.
+Cada proveedor coloca primero las pistas latinas identificadas. Nuvio decide
+el orden entre proveedores y puede recordar otra pista. Para evitar que arranque
+el primer resultado que responda, usa la selección por **coincidencia regex**
+con `\bAudio:?\s+Latino\b`. Para escoger entre todas las fuentes, usa el modo manual.
+
+En Nuvio TV, ve a **Configuración → Contenido y descubrimiento → Complementos**
+y busca la opción que administra repositorios y proveedores. En **Repositorios**,
+pulsa la flecha circular de **Addon Latam Plugin** y vuelve a abrir el episodio.
+
+## Desarrollo
+
+Nuvio descarga cada proveedor por separado. Para ajustar la detección de audio,
+edita `src/audio.js` y ejecuta `node scripts/sync-audio.js` para incluirla en
+los archivos del manifiesto. Comprueba los cambios con `node scripts/sync-audio.js --check`
+y `node --test` en Node.js 20 o posterior. Las pruebas usan respuestas simuladas.
 
 ## Avisos conocidos
 
