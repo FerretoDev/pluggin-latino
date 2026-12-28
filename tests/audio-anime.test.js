@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const anime = ['animeav1', 'animejl', 'henaojara', 'jkanime', 'katanime', 'latanime', 'monoschinos', 'tioanime'];
 const titulo = 'Black Clover';
 const sub = 'https://alfa.test/sub-1080p.mp4';
-const latino = 'https://zeta.test/lat-720p.mp4';
+const latino = 'https://zeta.test/lat-720p.m3u8';
 
 // Nuvio carga cada archivo por separado. Las pruebas solo usan respuestas locales.
 function cargar(id, responder) {
@@ -20,6 +20,11 @@ function cargar(id, responder) {
     },
     async fetch(url) {
       const ruta = new URL(url);
+      if (ruta.pathname.endsWith('.m3u8') && ruta.hostname.endsWith('.test')) {
+        const idioma = ruta.hostname === 'alfa.test' ? 'ja' : 'es-419';
+        return { ok: true, status: 200, text: async () =>
+          '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Principal",LANGUAGE="' + idioma + '",DEFAULT=YES' };
+      }
       const cuerpo = ruta.hostname === 'api.themoviedb.org'
         ? JSON.stringify({ name: titulo, original_name: 'ブラッククローバー' })
         : responder ? responder(ruta) : '';
@@ -38,7 +43,7 @@ function sitioDePrueba(buscar) {
   return {
     fuente: 'Prueba', buscar,
     episodio: async (url, numero) => url + '/' + numero,
-    enlaces: async (pagina) => [{ url: pagina + '.mp4' }]
+    enlaces: async (pagina) => [{ url: pagina + (pagina.includes('zeta.test') ? '.m3u8' : '.mp4') }]
   };
 }
 
@@ -53,7 +58,7 @@ for (const id of anime) {
     });
     const lista = await p.flujoAnime(sitio, '123', 'tv', 1, 60);
     assert.deepEqual(idiomas(lista), ['Audio: Latino', 'Audio: Subtitulado']);
-    assert.equal(lista[0].url, 'https://zeta.test/doblaje/60.mp4');
+    assert.equal(lista[0].url, 'https://zeta.test/doblaje/60.m3u8');
     assert.equal(lista[1].url, 'https://alfa.test/sub/60.mp4');
     // Nuvio móvil también ordena por el nombre visible dentro del proveedor.
     assert.ok(lista[0].name.toLowerCase() < lista[1].name.toLowerCase());
@@ -107,7 +112,7 @@ test('AnimeAV1 da prioridad al audio y luego a la calidad en la misma página', 
   const p = cargar('animeav1', (ruta) => {
     if (ruta.pathname === '/catalogo') return '<article><a href="/media/black-clover"><h3>Black Clover</h3></a></article>';
     if (ruta.pathname === '/media/black-clover/60') {
-      return `embeds: { SUB: [{url:"${sub}"}], DUB: [{url:"${latino}"},{url:"https://beta.test/1080p.mp4"}] }`;
+      return `embeds: { SUB: [{url:"${sub}"}], DUB: [{url:"${latino}"},{url:"https://beta.test/1080p.m3u8"}] }`;
     }
   });
   const lista = await p.module.exports.getStreams('123', 'tv', 1, 60);
@@ -126,7 +131,7 @@ test('si el primer servidor latino falla, prueba la otra ficha y conserva el sub
   p.resolver = async (url) => url.includes('caido') ? [] : [{ url }];
   const lista = await p.flujoAnime(sitio, '123', 'tv', 1, 60);
   assert.deepEqual(idiomas(lista), ['Audio: Latino', 'Audio: Subtitulado']);
-  assert.equal(lista[0].url, 'https://zeta.test/lat/60.mp4');
+  assert.equal(lista[0].url, 'https://zeta.test/lat/60.m3u8');
 });
 
 test('un servidor marcado como subtitulado no impide intentar la otra ficha latina', async () => {
@@ -158,7 +163,7 @@ test('no mezcla la segunda temporada con la primera ni con la película', async 
   });
   const lista = await p.flujoAnime(sitio, '123', 'tv', 2, 9);
   assert.deepEqual(consultas, [titulo]);
-  assert.deepEqual(Array.from(lista, (s) => s.url), ['https://zeta.test/t2/9.mp4', 'https://alfa.test/t2/9.mp4']);
+  assert.deepEqual(Array.from(lista, (s) => s.url), ['https://zeta.test/t2/9.m3u8', 'https://alfa.test/t2/9.mp4']);
 });
 
 test('las marcas de subtítulos y el español de España no se presentan como doblaje latino', async () => {
@@ -181,4 +186,18 @@ test('la búsqueda adicional no altera la numeración absoluta ni convierte el s
   const lista = await p.flujoAnime(sitio, '123', 'tv', 2, 9);
   assert.deepEqual(idiomas(lista), ['Audio: Subtitulado']);
   assert.equal(lista[0].url, 'https://alfa.test/sub/60.mp4');
+});
+
+test('si una ficha latina ofrece una pista japonesa, continúa hasta encontrar el doblaje', async () => {
+  const p = cargar('henaojara');
+  p.datosTmdb = async () => ({ titulo });
+  const sitio = sitioDePrueba(async () => [
+    { nombre: titulo + ' Latino', url: 'https://alfa.test/doblaje' },
+    { nombre: titulo + ' Latino', url: 'https://zeta.test/doblaje' }
+  ]);
+  sitio.enlaces = async (pagina) => [{ url: pagina + '.m3u8' }];
+  const lista = await p.flujoAnime(sitio, '123', 'tv', 1, 60);
+  assert.deepEqual(idiomas(lista), ['Audio: Latino', 'Audio: Japonés']);
+  assert.equal(lista[0].url, 'https://zeta.test/doblaje/60.m3u8');
+  assert.doesNotMatch(lista[1].name, /latino/i);
 });
