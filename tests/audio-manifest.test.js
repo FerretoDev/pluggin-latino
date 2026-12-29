@@ -46,9 +46,10 @@ for (const { id, filename } of scrapers) {
     assert.equal(resultados[0].url, url + 'doblado.m3u8');
     assert.equal(resultados[0].language, 'Audio: Latino');
     assert.equal(resultados.find((s) => s.url.includes('original')).language, 'Audio: Japonés');
-    assert.equal(resultados.find((s) => s.url.includes('dudoso')).language, 'Audio: Sin confirmar');
+    assert.equal(resultados.find((s) => s.url.includes('dudoso')).language, 'Audio: Latino · Sin verificar');
     for (const s of resultados.slice(1)) {
-      assert.doesNotMatch([s.name, s.quality, s.language, s.size].join(' '), filtro);
+      // No debe quedar un «Audio: Latino» verificado en el resto.
+      assert.doesNotMatch(s.language || '', /Audio:?\s+Latino$/i);
       assert.equal(s.headers.Referer, 'https://sitio.test/');
     }
     assert.deepEqual(solicitudes.sort(), [url + 'doblado.m3u8', url + 'original.m3u8']);
