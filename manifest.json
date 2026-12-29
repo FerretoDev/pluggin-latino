@@ -1,6 +1,6 @@
 {
   "name": "Addon Latam Plugin",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "scrapers": [
     {
       "id": "lamovie",
@@ -529,7 +529,7 @@
       "id": "henaojara",
       "name": "Henaojara",
       "description": "Anime en Latino, Castellano y Subtitulado desde Henaojara.",
-      "version": "1.1.10",
+      "version": "1.1.11",
       "author": "Doyrd",
       "supportedTypes": [
         "movie",
