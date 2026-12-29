@@ -1970,6 +1970,25 @@ function episodioAbsoluto(datos, temporada, episodio) {
   return previas.reduce((n, t) => n + t.episodios, 0) + episodio;
 }
 
+// Fichas latino separadas en Henaojara (slug distinto al subtitulado).
+const LATINO_DIRECTO = {
+  'black clover': [{ nombre: 'Black Clover Latino', url: 'https://ww1.henaojara.net/anime/black-clover-latino' }]
+};
+
+function fichasLatinoDirectas(datos) {
+  const claves = [datos.ingles, datos.titulo, datos.original].map(normalizar).filter(Boolean);
+  const vistos = new Set();
+  const salida = [];
+  for (const k of claves) {
+    for (const f of LATINO_DIRECTO[k] || []) {
+      if (vistos.has(f.url)) continue;
+      vistos.add(f.url);
+      salida.push(Object.assign({ audio: 'Latino' }, f));
+    }
+  }
+  return salida;
+}
+
 async function elegirAnime(buscar, datos, tipo, temporada, episodio) {
   const absoluto = tipo === 'tv' ? episodioAbsoluto(datos, temporada, episodio) : 1;
   const mejores = {};
@@ -1980,12 +1999,15 @@ async function elegirAnime(buscar, datos, tipo, temporada, episodio) {
     consultas.push({ titulo: principal, texto: `${principal} Latino` });
   }
   let limiteExtra = 0;
+  // Incluir fichas latino conocidas (p. ej. Black Clover Latino) aunque la búsqueda no las traiga.
+  const forzados = fichasLatinoDirectas(datos);
   for (const { titulo: consulta, texto } of consultas) {
     // El término de búsqueda no prueba el idioma de una ficha.
     if (texto !== consulta && (!mejores.Subtitulado || mejores.Latino)) break;
     if (limiteExtra && Date.now() >= limiteExtra) break;
     const tarea = buscar(texto).catch(() => []);
-    const resultados = limiteExtra ? await conLimite(tarea, limiteExtra - Date.now(), []) : await tarea;
+    const resultadosBusqueda = limiteExtra ? await conLimite(tarea, limiteExtra - Date.now(), []) : await tarea;
+    const resultados = texto === consulta ? forzados.concat(resultadosBusqueda) : resultadosBusqueda;
     for (const r of resultados) {
       if (!r || !r.url || !r.nombre) continue;
       const audio = r.audio || doblajeDe(r.nombre, r.url);
