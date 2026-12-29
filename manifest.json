@@ -1,1 +1,5 @@
-PLACEHOLDER2
+{
+  "name": "Addon Latam Plugin",
+  "version": "2.2.2",
+  "scrapers": []
+}
