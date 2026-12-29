@@ -1322,9 +1322,20 @@ async function datosHls(s) {
 function prioridadAudio(audio, sitio) {
   if (audio === 'Latino') return 5;
   if (audio.includes('Latino disponible')) return 4;
-  if (audio === 'Español') return 3;
-  if (audio === 'Castellano') return 2;
+  // Anunciado por el sitio, sin metadatos HLS que lo confirmen.
+  if (audio.includes('Sin verificar')) return 3;
+  if (audio === 'Español') return 2;
+  if (audio === 'Castellano') return 1;
   return audio === 'Sin confirmar' && sitio === 'Latino' ? 1 : 0;
+}
+
+function etiquetaAudio(sitio, metaAudio) {
+  // Metadatos HLS mandan: confirman, corrigen o matizan el idioma anunciado.
+  if (metaAudio) return metaAudio;
+  // Conservar el anuncio latino sin equipararlo a una verificación de pista.
+  if (sitio === 'Latino') return 'Latino · Sin verificar';
+  if (sitio) return sitio;
+  return 'Sin confirmar';
 }
 
 async function presentarConAudio(resultados, titulo, fuente) {
@@ -1343,8 +1354,8 @@ async function presentarConAudio(resultados, titulo, fuente) {
   const tarjetas = await Promise.all([...unicos.values()].map(async (s) => {
     const meta = await datosHls(s);
     const sitio = fuente ? s.audio : audioDe(s.language);
-    // Una ficha o pestaña por sí sola no debe activar el filtro «Audio: Latino».
-    const audio = meta.audio || (sitio && sitio !== 'Latino' ? sitio : 'Sin confirmar');
+    // Separar idioma anunciado e idioma verificado por HLS.
+    const audio = etiquetaAudio(sitio, meta.audio);
     const calidad = s.calidad || meta.calidad || (typeof calidadTexto === 'function' ? calidadTexto(s.url) : '');
     const orden = prioridadAudio(audio, sitio) * 10000 + (typeof pesoCalidad === 'function' ? pesoCalidad(calidad) : 0);
     const t = fuente ? tarjeta({
